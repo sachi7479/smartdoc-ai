@@ -6,6 +6,10 @@ __pycache__/
 # C extensions
 *.so
 
+# Generated files - should not be in repo
+uploaded_files/
+vectorstore_index/
+
 # Distribution / packaging
 .Python
 build/
