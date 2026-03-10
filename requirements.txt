@@ -1,0 +1,22 @@
+# LLM (Free - Groq)
+langchain-groq
+
+# Free local embeddings (no API needed)
+sentence-transformers
+
+# Keep everything else the same
+langchain
+langchain-community
+langgraph
+faiss-cpu
+pypdf
+python-multipart
+fastapi
+uvicorn
+streamlit
+python-dotenv
+duckduckgo-search
+
+# Keep boto3 for Phase 2 AWS deployment
+boto3
+langchain-aws
