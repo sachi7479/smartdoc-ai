@@ -2,35 +2,27 @@
 
 import os
 from pathlib import Path
-
-# LangChain document loaders — know how to read PDF and TXT files
-from langchain_community.document_loaders import PyPDFLoader, TextLoader
-
-# Splits large documents into smaller overlapping chunks
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-
-# HuggingFace embeddings — converts text to numbers (vectors), runs locally, FREE
+from langchain_community.document_loaders import PyPDFLoader, TextLoader
 from langchain_community.embeddings import HuggingFaceEmbeddings
-
-# FAISS — Facebook's library for fast similarity search on vectors
 from langchain_community.vectorstores import FAISS
 
-# Where we save the FAISS index on disk
-VECTORSTORE_PATH = "vectorstore_index"
+VECTORSTORE_BASE_PATH = "vectorstore_index"
 
 
 def get_embeddings():
-    # This model runs 100% locally — no API key needed
-    # "all-MiniLM-L6-v2" is small, fast, and good enough for most tasks
     return HuggingFaceEmbeddings(
         model_name="sentence-transformers/all-MiniLM-L6-v2"
     )
 
 
-def load_and_split_document(file_path: str):
-    ext = Path(file_path).suffix.lower()  # get file extension → .pdf or .txt
+def get_vectorstore_path(session_id: str) -> str:
+    # Each session gets its own FAISS index folder
+    return f"{VECTORSTORE_BASE_PATH}_{session_id}"
 
-    # Choose the right loader based on file type
+
+def load_and_split_document(file_path: str):
+    ext = Path(file_path).suffix.lower()
     if ext == ".pdf":
         loader = PyPDFLoader(file_path)
     elif ext == ".txt":
@@ -38,45 +30,49 @@ def load_and_split_document(file_path: str):
     else:
         raise ValueError(f"Unsupported file type: {ext}")
 
-    documents = loader.load()  # loads raw text from the file
-
-    # Split into chunks of 500 chars, with 50 char overlap between chunks
-    # Overlap ensures we don't lose context at chunk boundaries
+    documents = loader.load()
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=500,
         chunk_overlap=50
     )
-
     return splitter.split_documents(documents)
 
 
-def index_document(file_path: str):
-    # Step 1: Load and split the document into chunks
+def index_document(file_path: str, session_id: str = "default"):
     chunks = load_and_split_document(file_path)
-
-    # Step 2: Get the embedding model
     embeddings = get_embeddings()
+    path = get_vectorstore_path(session_id)
 
-    # Step 3: Convert chunks → embeddings → store in FAISS
-    vectorstore = FAISS.from_documents(chunks, embeddings)
+    # Create index for the new document
+    new_index = FAISS.from_documents(chunks, embeddings)
 
-    # Step 4: Save to disk so we can reload it later
-    vectorstore.save_local(VECTORSTORE_PATH)
+    if os.path.exists(path):
+        # Index already exists → merge new doc into existing index
+        existing_index = FAISS.load_local(
+            path,
+            embeddings,
+            allow_dangerous_deserialization=True
+        )
+        existing_index.merge_from(new_index)  # combines both indexes
+        existing_index.save_local(path)
+        print(f"✅ Merged {len(chunks)} chunks into existing index for session {session_id}")
+    else:
+        # First upload → create fresh index
+        new_index.save_local(path)
+        print(f"✅ Created new index with {len(chunks)} chunks for session {session_id}")
 
-    print(f"✅ Indexed {len(chunks)} chunks from {file_path}")
-    return vectorstore
+    return new_index
 
 
-def load_vectorstore():
-    # Load the previously saved FAISS index from disk
+def load_vectorstore(session_id: str = "default"):
     embeddings = get_embeddings()
+    path = get_vectorstore_path(session_id)
     return FAISS.load_local(
-        VECTORSTORE_PATH,
+        path,
         embeddings,
-        allow_dangerous_deserialization=True  # required flag for loading local FAISS
+        allow_dangerous_deserialization=True
     )
 
 
-def vectorstore_exists() -> bool:
-    # Simple check — has any document been indexed yet?
-    return os.path.exists(VECTORSTORE_PATH)
+def vectorstore_exists(session_id: str = "default") -> bool:
+    return os.path.exists(get_vectorstore_path(session_id))

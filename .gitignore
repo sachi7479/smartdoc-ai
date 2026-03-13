@@ -8,7 +8,7 @@ __pycache__/
 
 # Generated files - should not be in repo
 uploaded_files/
-vectorstore_index/
+vectorstore_index*
 
 # Distribution / packaging
 .Python

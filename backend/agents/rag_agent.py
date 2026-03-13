@@ -51,7 +51,7 @@ def format_chat_history(messages) -> str:
 
 def run_rag_agent(query: str, session_id: str) -> str:
     # Step 1: Load vectorstore and retriever
-    vectorstore = load_vectorstore()
+    vectorstore = load_vectorstore(session_id)
     retriever = vectorstore.as_retriever(search_kwargs={"k": 4})
 
     # Step 2: Get chat history for this session
